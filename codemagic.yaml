@@ -1,0 +1,178 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Codemagic CI/CD — CoachIOSApp (SMART Physio IMU Tracker)
+#
+# Prerequisites (configure in Codemagic dashboard before first run):
+#   1. App Store Connect API key  →  Teams → Integrations → App Store Connect
+#      Name the integration exactly:  "App Store Connect API Key"
+#   2. iOS code-signing certificates & provisioning profiles will be fetched
+#      automatically by Codemagic using that API key.
+#   3. Environment variable group "ios-credentials" containing:
+#        DEVELOPMENT_TEAM   — 10-char Apple Developer Team ID  (e.g. AB12CD34EF)
+#   4. (Optional) Environment variable group "notify" containing:
+#        NOTIFY_EMAIL       — address to receive build notifications
+#
+# The app uses the "Access WiFi Information" entitlement which requires an
+# explicit (non-wildcard) provisioning profile from a paid developer account.
+# ─────────────────────────────────────────────────────────────────────────────
+
+workflows:
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # Workflow 1 – Ad Hoc build (for internal device testing)
+  # Trigger: manually or on any push to `develop` branch
+  # ───────────────────────────────────────────────────────────────────────────
+  ios-adhoc:
+    name: iOS – Ad Hoc (Internal Testing)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+
+    integrations:
+      app_store_connect: App Store Connect API Key
+
+    environment:
+      ios_signing:
+        distribution_type: ad_hoc
+        bundle_identifier: com.smartphysio.coachiosapp
+      groups:
+        - ios-credentials   # provides DEVELOPMENT_TEAM
+      vars:
+        XCODE_SCHEME: CoachIOSApp
+        BUNDLE_ID: com.smartphysio.coachiosapp
+        PROJECT_PATH: CoachIOSApp/CoachIOSApp.xcodeproj
+      xcode: 16.2
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: develop
+          include: true
+
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          brew install xcodegen || brew upgrade xcodegen
+
+      - name: Generate Xcode project
+        script: |
+          cd "$CM_BUILD_DIR/CoachIOSApp"
+          xcodegen generate
+          echo "✅ Generated $(ls *.xcodeproj)"
+
+      - name: Set DEVELOPMENT_TEAM in generated project
+        script: |
+          # Inject the team ID that Codemagic will use for signing
+          cd "$CM_BUILD_DIR/CoachIOSApp"
+          sed -i '' "s/DEVELOPMENT_TEAM = \"\";/DEVELOPMENT_TEAM = $DEVELOPMENT_TEAM;/g" \
+            CoachIOSApp.xcodeproj/project.pbxproj
+
+      - name: Set up code signing
+        script: xcode-project use-profiles
+
+      - name: Build Ad Hoc IPA
+        script: |
+          xcode-project build-ipa \
+            --project "$CM_BUILD_DIR/$PROJECT_PATH" \
+            --scheme "$XCODE_SCHEME"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+    publishing:
+      email:
+        recipients:
+          - $NOTIFY_EMAIL
+        notify:
+          success: true
+          failure: true
+
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # Workflow 2 – App Store release (TestFlight + App Store submission)
+  # Trigger: manually or on push/tag to `main` branch
+  # ───────────────────────────────────────────────────────────────────────────
+  ios-release:
+    name: iOS – App Store Release
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+
+    integrations:
+      app_store_connect: App Store Connect API Key
+
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.smartphysio.coachiosapp
+      groups:
+        - ios-credentials   # provides DEVELOPMENT_TEAM
+      vars:
+        XCODE_SCHEME: CoachIOSApp
+        BUNDLE_ID: com.smartphysio.coachiosapp
+        PROJECT_PATH: CoachIOSApp/CoachIOSApp.xcodeproj
+      xcode: 16.2
+
+    triggering:
+      events:
+        - push
+        - tag
+      branch_patterns:
+        - pattern: main
+          include: true
+      tag_patterns:
+        - pattern: "v*"
+          include: true
+
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          brew install xcodegen || brew upgrade xcodegen
+
+      - name: Generate Xcode project
+        script: |
+          cd "$CM_BUILD_DIR/CoachIOSApp"
+          xcodegen generate
+          echo "✅ Generated $(ls *.xcodeproj)"
+
+      - name: Set DEVELOPMENT_TEAM in generated project
+        script: |
+          cd "$CM_BUILD_DIR/CoachIOSApp"
+          sed -i '' "s/DEVELOPMENT_TEAM = \"\";/DEVELOPMENT_TEAM = $DEVELOPMENT_TEAM;/g" \
+            CoachIOSApp.xcodeproj/project.pbxproj
+
+      - name: Set up code signing
+        script: xcode-project use-profiles
+
+      - name: Increment build number (auto from TestFlight)
+        script: |
+          cd "$CM_BUILD_DIR/CoachIOSApp"
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$BUNDLE_ID" 2>/dev/null || echo "0")
+          NEXT=$(( LATEST + 1 ))
+          echo "Setting build number to $NEXT (latest TestFlight: $LATEST)"
+          agvtool new-version -all "$NEXT"
+
+      - name: Build App Store IPA
+        script: |
+          xcode-project build-ipa \
+            --project "$CM_BUILD_DIR/$PROJECT_PATH" \
+            --scheme "$XCODE_SCHEME"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+    publishing:
+      app_store_connect:
+        auth: integration         # uses the integration defined above
+        submit_to_testflight: true
+        beta_groups:
+          - Internal Testers
+        submit_to_app_store: false  # set true when ready for production
+      email:
+        recipients:
+          - $NOTIFY_EMAIL
+        notify:
+          success: true
+          failure: true

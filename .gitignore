@@ -1,0 +1,61 @@
+# ── Android build outputs ─────────────────────────────────────────────────────
+CoachAndroidApp/app/build/
+CoachAndroidApp/app/build2/
+CoachAndroidApp/app/build3/
+CoachAndroidApp/app/build4/
+CoachAndroidApp/app/build5/
+CoachAndroidApp/app/build6/
+CoachAndroidApp/app/build8/
+CoachAndroidApp/app/build9/
+CoachAndroidApp/build/
+CoachAndroidApp/.gradle/
+CoachAndroidApp/local.properties
+*.apk
+*.aab
+
+# ── iOS generated files ───────────────────────────────────────────────────────
+CoachIOSApp/*.xcodeproj/
+CoachIOSApp/*.xcworkspace/
+CoachIOSApp/build/
+CoachIOSApp/DerivedData/
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# ── Python build / cache ──────────────────────────────────────────────────────
+DeviceManager/build/
+DeviceManager/__pycache__/
+DeviceManager/*.spec
+DeviceManager_v2/build/
+DeviceManager_v2/src-tauri/target/
+DeviceManager_v2/node_modules/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+*.spec
+
+# ── IMU Firmware ──────────────────────────────────────────────────────────────
+IMU_Firmware/build/
+IMU_Firmware/managed_components/
+IMU_Firmware/sdkconfig.old
+
+# ── IMU Validation results (generated data) ───────────────────────────────────
+IMU Validation/results/
+IMU Validation/results_v1_1/
+IMU Validation/results_v2/
+
+# ── OS / Editor ───────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+license-server/SMARTIMULAB/
+
+# ── Secrets ───────────────────────────────────────────────────────────────────
+CoachAndroidApp/keystore.properties
+CoachAndroidApp/local.properties
+*.jks
+*.keystore
